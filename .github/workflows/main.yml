@@ -1,0 +1,70 @@
+
+name: Build REDLINE for Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build REDLINE 2.7.3
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Extract REDLINE source ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $zipPath = Join-Path $env:GITHUB_WORKSPACE 'REDLINE-Performance-2.7.3-PERFIS-COMPLETOS.zip'
+
+          if (-not (Test-Path -LiteralPath $zipPath)) {
+            throw "REDLINE 2.7.3 ZIP not found at repository root: $zipPath"
+          }
+
+          $destination = Join-Path $env:RUNNER_TEMP 'REDLINE-SOURCE'
+
+          if (Test-Path -LiteralPath $destination) {
+            Remove-Item -LiteralPath $destination -Recurse -Force
+          }
+
+          Expand-Archive -LiteralPath $zipPath -DestinationPath $destination -Force
+
+          $project = Join-Path $destination 'optimax-desktop'
+
+          if (-not (Test-Path -LiteralPath (Join-Path $project 'package.json'))) {
+            throw 'package.json not found at optimax-desktop/package.json inside ZIP.'
+          }
+
+          Write-Host "Project extracted to: $project"
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+        working-directory: ${{ runner.temp }}/REDLINE-SOURCE/optimax-desktop
+
+      - name: Build Windows executable
+        run: npm run dist:win
+        working-directory: ${{ runner.temp }}/REDLINE-SOURCE/optimax-desktop
+
+      - name: Upload Windows executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: REDLINE-Performance-2.7.3-Windows
+          path: ${{ runner.temp }}/REDLINE-SOURCE/optimax-desktop/release/*.exe
+          if-no-files-found: error
+          retention-days: 14
